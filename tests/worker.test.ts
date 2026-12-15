@@ -40,6 +40,20 @@ describe('native Worker HTTP adapter', () => {
         },
     );
 
+    it('returns 404 for a missing verse even when the Quran providers are offline', async () => {
+        const path = '/ayat/1/aya/8';
+        expect((await node.inject(path)).statusCode).toBe(404);
+        expect((await request(path)).status).toBe(404);
+    });
+
+    it.each(['/surah/search?name=123', '/reciters/search?name=...', '/azkar/123', '/azkar/search?text=!', '/ayat/search?text=%D9%8E'])(
+        'rejects input that becomes empty after normalization: %s',
+        async (path) => {
+            expect((await node.inject(path)).statusCode).toBe(400);
+            expect((await request(path)).status).toBe(400);
+        },
+    );
+
     it('decodes Arabic path segments and prioritizes search over ID routes', async () => {
         const path = '/surah/search?name=' + encodeURIComponent('الفاتحة');
         const expected = await node.inject(path);
@@ -90,6 +104,7 @@ describe('native Worker HTTP adapter', () => {
         const response = await request('/health', { method: 'OPTIONS', headers }, { CORS_ORIGIN: 'https://client.example' });
         expect(response.status).toBe(204);
         expect(response.headers.get('access-control-allow-origin')).toBe(headers.origin);
+        expect(response.headers.get('access-control-allow-methods')).toBe('GET,HEAD');
         expect(response.headers.get('access-control-allow-headers')).toBe('x-test');
         expect(response.headers.get('vary')).toContain('Access-Control-Request-Headers');
 

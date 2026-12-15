@@ -39,7 +39,7 @@ function normalize(json: Mp3QuranRecitersResponse, apiName: ReciterItem['apiName
                     return {
                         id: positiveInteger(m.id),
                         name: requiredText(m.name),
-                        server: httpsUrl(m.server).replace(/\/?$/, '/'),
+                        server: audioUrl(m.server, 'mp3quran.net').replace(/\/?$/, '/'),
                         surahList,
                         rewayaId: positiveInteger(m.rewaya_id),
                         type: positiveInteger(m.moshaf_type),
@@ -72,6 +72,8 @@ export async function getRadioContent(): Promise<{ reciters: ReciterItem[] }> {
 
 function audioUrl(value: string, domain: string): string {
     const url = new URL(httpsUrl(value));
+
+    if (url.port) throw new Error('Unexpected audio port');
 
     if (url.hostname !== domain && !url.hostname.endsWith('.' + domain)) throw new Error('Unapproved audio host');
 

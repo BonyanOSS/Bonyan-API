@@ -10,6 +10,7 @@ import type { PrayerTimings } from '../../types/Items.js';
 import { fetchJson, runWithFallback } from '../../utils/fallback.js';
 import { memoize } from '../../utils/cache.js';
 import { requiredText, validGregorianDate } from '../../utils/validation.js';
+import { localGregorian } from '../hijri/hijri.service.js';
 
 export interface PrayerQuery {
     date: string;
@@ -55,18 +56,21 @@ function normalize(q: PrayerQuery, json: AlAdhanTimingsResponse): PrayerTimings 
 
     if (data.meta.timezone !== (q.timezone ?? 'UTC')) throw new Error('Wrong prayer timezone');
 
-    if (!Number.isFinite(data.meta.latitude) || !Number.isFinite(data.meta.longitude)) throw new Error('Invalid prayer coordinates');
+    const { latitude, longitude } = data.meta;
 
-    if (q.latitude !== undefined && (Math.abs(q.latitude - data.meta.latitude) > 0.01 || Math.abs(q.longitude! - data.meta.longitude) > 0.01))
+    if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180)
+        throw new Error('Invalid prayer coordinates');
+
+    if (q.latitude !== undefined && (Math.abs(q.latitude - latitude) > 0.01 || Math.abs(q.longitude! - longitude) > 0.01))
         throw new Error('Wrong prayer coordinates');
 
     return {
         date: q.date,
-        hijri: requiredText(data.date.hijri.date),
+        hijri: localGregorian(q.date).hijri.date,
         timezone: data.meta.timezone,
         timings: Object.fromEntries(KEYS.map((k) => [k, time(data.timings[k]!)])) as PrayerTimings['timings'],
         method: METHODS[(q.method ?? 4) as keyof typeof METHODS].label,
-        coordinates: { latitude: data.meta.latitude, longitude: data.meta.longitude },
+        coordinates: { latitude, longitude },
         apiName: 'aladhan.com',
     };
 }
@@ -81,12 +85,10 @@ async function local(q: PrayerQuery): Promise<PrayerTimings> {
     const [day, month, year] = q.date.split('-').map(Number) as [number, number, number];
     const date = new Date(year, month - 1, day);
     const parameters = METHODS[method].create();
-    // Umm al-Qura/Qatar use a 120-minute Isha interval during Ramadan.
-    const islamicMonth = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { month: 'numeric', timeZone: 'UTC' }).format(
-        new Date(Date.UTC(year, month - 1, day)),
-    );
+    const hijri = localGregorian(q.date).hijri.date;
 
-    if ((method === 4 || method === 10) && Number(islamicMonth) === 9) parameters.ishaInterval = 120;
+    // Umm al-Qura and Qatar use a two-hour interval after sunset during Ramadan.
+    if ((method === 4 || method === 10) && hijri.split('-')[1] === '09') parameters.ishaInterval = 120;
 
     const prayer = new PrayerTimes(new Coordinates(q.latitude, q.longitude), date, parameters);
     const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: q.timezone ?? 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -96,6 +98,7 @@ async function local(q: PrayerQuery): Promise<PrayerTimings> {
 
     return {
         date: q.date,
+        hijri,
         timezone: q.timezone ?? 'UTC',
         timings: Object.fromEntries(KEYS.map((key, i) => [key, formatter.format(values[i]!)])) as PrayerTimings['timings'],
         method: METHODS[method].label,
@@ -105,7 +108,7 @@ async function local(q: PrayerQuery): Promise<PrayerTimings> {
 }
 
 export function buildApis(q: PrayerQuery): ApiFunction<PrayerTimings>[] {
-    const query = new URLSearchParams({ method: String(q.method ?? 4), school: '0', timezonestring: q.timezone ?? 'UTC' });
+    const query = new URLSearchParams({ method: String(q.method ?? 4), school: '0', calendarMethod: 'UAQ', timezonestring: q.timezone ?? 'UTC' });
     const apis: ApiFunction<PrayerTimings>[] = [];
 
     if (q.latitude !== undefined && q.longitude !== undefined) {

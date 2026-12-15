@@ -41,9 +41,12 @@ export async function getSurahByName(req: HttpRequest<{ Querystring: { name?: st
 
     if (!name) return fail(reply, 400, 'Query parameter "name" is required');
 
+    const search = normalizeArabic(name);
+
+    if (!search) return fail(reply, 400, 'Enter Arabic text');
+
     try {
         const data = await getSurahContent();
-        const search = normalizeArabic(name);
         const matches = data.surah.filter((r) => normalizeArabic(r.name).includes(search));
 
         if (matches.length === 0) return fail(reply, 404, 'Surah not found');

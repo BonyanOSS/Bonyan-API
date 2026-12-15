@@ -24,6 +24,10 @@ export function parseInteger(value: string): number {
     return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : NaN;
 }
 
+export function today(timeZone = 'UTC'): string {
+    return new Intl.DateTimeFormat('en-GB', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date()).replaceAll('/', '-');
+}
+
 export function validGregorianDate(value: string): boolean {
     if (!/^\d{2}-\d{2}-\d{4}$/.test(value)) return false;
 

@@ -37,6 +37,11 @@ async function fromAlAdhan(lat: number, lng: number): Promise<QiblaInfo> {
         throw new Error('Invalid Qibla response');
     }
 
+    // Compare across north as well, where 359.9 and 0.1 degrees are close.
+    const difference = Math.abs(json.data.direction - localQiblaDirection(lat, lng));
+
+    if (Math.min(difference, 360 - difference) > 1) throw new Error('Inconsistent Qibla bearing');
+
     return {
         latitude: json.data.latitude,
         longitude: json.data.longitude,

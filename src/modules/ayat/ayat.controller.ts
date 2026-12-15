@@ -5,6 +5,7 @@
  */
 
 import { type HttpReply, type HttpRequest } from '../../http/types.js';
+import { SURAH_METADATA } from '../surah/surah.metadata.js';
 import { getAyatContent } from './ayat.service.js';
 import type { AyaItem } from '@/src/types/Items.js';
 import { normalizeArabicForQuranSearch } from '../../utils/arabic.js';
@@ -54,6 +55,8 @@ export async function getAyatBySurah(req: HttpRequest<{ Params: { surah: string;
 
     if (ayaNum < 1) return fail(reply, 400, 'Aya number must be a positive integer');
 
+    if (ayaNum > SURAH_METADATA[surahNum - 1]!.ayahCount) return fail(reply, 404, `Aya ${ayaNum} in Surah ${surahNum} not found`);
+
     try {
         const data = await getAyatContent();
         const surah = data.surahs.find((s) => s.number === surahNum);
@@ -79,10 +82,13 @@ export async function getAyatByText(req: HttpRequest<{ Querystring: { text?: str
 
     if (Number.isNaN(limit) || limit < 1 || limit > 500) return fail(reply, 400, 'limit must be an integer between 1 and 500');
 
+    const queryNorm = normalizeArabicForQuranSearch(text);
+
+    if (!queryNorm) return fail(reply, 400, 'Enter Arabic text');
+
     try {
         const data = await getAyatContent();
         const results: { surahNumber: number; surahName: string; aya: AyaItem; apiName: string }[] = [];
-        const queryNorm = normalizeArabicForQuranSearch(text);
 
         for (const surah of data.surahs) {
             for (const aya of surah.ayat) {

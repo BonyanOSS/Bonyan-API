@@ -29,10 +29,15 @@ export async function getAzkarByCategory(req: HttpRequest<{ Params: { category: 
 
     if (!target) return fail(reply, 400, 'Category is required');
 
+    const search = normalizeArabic(target);
+
+    if (!search) return fail(reply, 400, 'Enter Arabic text');
+
     try {
         const data = await getAzkarContent();
-        const search = normalizeArabic(target);
-        const category = data.categories.find((c) => normalizeArabic(c.category).includes(search));
+        const category =
+            data.categories.find((c) => normalizeArabic(c.category) === search) ??
+            data.categories.find((c) => normalizeArabic(c.category).includes(search));
 
         if (!category) return fail(reply, 404, 'Category not found');
 
@@ -51,9 +56,12 @@ export async function searchAzkar(req: HttpRequest<{ Querystring: { text?: strin
 
     if (Number.isNaN(limit) || limit < 1 || limit > 200) return fail(reply, 400, 'limit must be an integer between 1 and 200');
 
+    const search = normalizeArabic(text);
+
+    if (!search) return fail(reply, 400, 'Enter Arabic text');
+
     try {
         const data = await getAzkarContent();
-        const search = normalizeArabic(text);
         const results: AzkarResult[] = [];
 
         for (const cat of data.categories) {

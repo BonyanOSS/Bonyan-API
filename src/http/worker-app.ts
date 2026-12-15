@@ -76,7 +76,7 @@ export function createWorkerApp() {
                     return finish(reply.response!);
                 }
 
-                headers.set('access-control-allow-methods', 'GET,HEAD,POST');
+                headers.set('access-control-allow-methods', 'GET,HEAD');
 
                 const requestedHeaders = request.headers.get('access-control-request-headers');
 

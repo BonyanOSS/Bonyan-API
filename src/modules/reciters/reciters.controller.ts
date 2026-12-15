@@ -73,9 +73,12 @@ export async function getReciterByName(req: HttpRequest<{ Querystring: { name?: 
 
     if (!name) return fail(reply, 400, 'Query parameter "name" is required');
 
+    const search = normalizeArabic(name);
+
+    if (!search) return fail(reply, 400, 'Enter Arabic text');
+
     try {
         const data = await getRadioContent();
-        const search = normalizeArabic(name);
         const matches = data.reciters.filter((r) => normalizeArabic(r.name).includes(search));
 
         if (matches.length === 0) return fail(reply, 404, 'Reciter not found');

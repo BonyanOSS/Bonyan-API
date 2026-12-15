@@ -754,6 +754,7 @@ paths:
             tags:
                 - Prayer
             summary: Get prayer times
+            description: An omitted date defaults to today in the requested timezone (UTC by default). The Hijri date uses Umm al-Qura.
             parameters:
                 - name: date
                   in: query
@@ -821,7 +822,7 @@ paths:
         get:
             tags:
                 - Hijri
-            summary: Get today's Hijri and Gregorian dates
+            summary: Get today's Hijri and Gregorian dates (UTC)
             responses:
                 '200':
                     description: Successful response
@@ -848,7 +849,7 @@ paths:
                 - name: date
                   in: query
                   required: false
-                  description: Defaults to the server current date.
+                  description: Defaults to the current UTC date.
                   schema:
                       type: string
                       pattern: ^\d{2}-\d{2}-\d{4}$

@@ -15,7 +15,9 @@ Reviewed on 2026-10-04. Adapters must preserve requested content identity, editi
 | Prayer coordinates | AlAdhan, local `adhan`                                                              | Same method/timezone; standard Asr; numerical differences possible     |
 | Prayer city        | AlAdhan                                                                             | No offline geocoder                                                    |
 | Hijri              | AlAdhan `calendarMethod=UAQ`, local ICU `islamic-umalqura`                          | Remote dates checked against canonical local conversion                |
-| Qibla              | AlAdhan, local bearing                                                              | Degrees clockwise from true north                                      |
+| Qibla              | AlAdhan, local bearing                                                              | Degrees clockwise from true north, within 1° of the local bearing                                      |
+
+The [Quran JSON v3.1.2 chapter index](https://github.com/risan/quran-json/blob/v3.1.2/dist/chapters/index.json) matches the bundled IDs, Arabic names, revelation classifications and verse counts for all 114 chapters. This comparison covers metadata only. The API validates verse references and completeness separately.
 
 ## Content scope / نطاق المحتوى
 
