@@ -6,7 +6,7 @@
 
 import { type HttpReply, type HttpRequest } from '../../http/types.js';
 import { getPrayerTimes, isSupportedMethod } from './prayer.service.js';
-import { parseInteger, validGregorianDate } from '../../utils/validation.js';
+import { parseInteger, today, validGregorianDate } from '../../utils/validation.js';
 import { fail, ok, unavailable } from '../../utils/http.js';
 
 interface PrayerQS {
@@ -19,11 +19,6 @@ interface PrayerQS {
     timezone?: string;
 }
 
-function todayDDMMYYYY(): string {
-    const d = new Date();
-    return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
-}
-
 function parseFloatOpt(value: string | undefined): number | undefined {
     if (value === undefined) return undefined;
 
@@ -32,10 +27,6 @@ function parseFloatOpt(value: string | undefined): number | undefined {
 }
 
 export async function getTimings(req: HttpRequest<{ Querystring: PrayerQS }>, reply: HttpReply) {
-    const date = req.query.date?.trim() || todayDDMMYYYY();
-
-    if (!validGregorianDate(date)) return fail(reply, 400, 'Date must be a valid date in DD-MM-YYYY format');
-
     const lat = parseFloatOpt(req.query.latitude);
     const lng = parseFloatOpt(req.query.longitude);
 
@@ -58,6 +49,10 @@ export async function getTimings(req: HttpRequest<{ Querystring: PrayerQS }>, re
     } catch {
         return fail(reply, 400, 'Invalid IANA timezone');
     }
+
+    const date = req.query.date?.trim() ?? today(timezone);
+
+    if (!validGregorianDate(date)) return fail(reply, 400, 'Date must be a valid date in DD-MM-YYYY format');
 
     const city = req.query.city?.trim() || undefined;
     const country = req.query.country?.trim() || undefined;

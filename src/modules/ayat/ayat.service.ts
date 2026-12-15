@@ -78,6 +78,8 @@ export const ayatApis: ApiFunction<SurahWithAyaItem>[] = [
         );
         return normalize(
             json.verses.map((v) => {
+                if (!/^[1-9]\d*:[1-9]\d*$/.test(v.verse_key)) throw new Error('Invalid Quran verse key');
+
                 const [chapter, verse] = v.verse_key.split(':').map(Number);
                 return { chapter: chapter!, verse: verse!, text: v.text_uthmani };
             }),

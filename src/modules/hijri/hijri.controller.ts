@@ -5,19 +5,14 @@
  */
 
 import { type HttpReply, type HttpRequest } from '../../http/types.js';
-import { gregorianToHijri, hijriToGregorian } from './hijri.service.js';
+import { gregorianToHijri, hijriToGregorian, InvalidHijriDate } from './hijri.service.js';
 import { fail, ok, unavailable } from '../../utils/http.js';
-import { validGregorianDate } from '../../utils/validation.js';
+import { today, validGregorianDate } from '../../utils/validation.js';
 
 const DATE_RE = /^\d{2}-\d{2}-\d{4}$/;
 
-function todayDDMMYYYY(): string {
-    const d = new Date();
-    return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
-}
-
 export async function convertGregorianToHijri(req: HttpRequest<{ Querystring: { date?: string } }>, reply: HttpReply) {
-    const date = req.query.date?.trim() || todayDDMMYYYY();
+    const date = req.query.date?.trim() ?? today();
 
     if (!validGregorianDate(date)) return fail(reply, 400, 'Date must be a valid date in DD-MM-YYYY format');
 
@@ -42,13 +37,14 @@ export async function convertHijriToGregorian(req: HttpRequest<{ Querystring: { 
     try {
         return ok(reply, await hijriToGregorian(date));
     } catch (err) {
+        if (err instanceof InvalidHijriDate) return fail(reply, 400, err.message);
         return unavailable(reply, err);
     }
 }
 
 export async function getToday(_req: HttpRequest, reply: HttpReply) {
     try {
-        return ok(reply, await gregorianToHijri(todayDDMMYYYY()));
+        return ok(reply, await gregorianToHijri(today()));
     } catch (err) {
         return unavailable(reply, err);
     }

@@ -22,6 +22,7 @@ export async function fetchJson<T>(input: string, timeoutMs = 8000, signal?: Abo
         const response = await fetch(input, {
             signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
             headers: { Accept: 'application/json' },
+            redirect: 'error',
         });
 
         if (!response.ok) throw new Error(`Upstream HTTP ${response.status}: ${new URL(input).hostname}`);

@@ -1,8 +1,8 @@
 # Bonyan-API
 
-Quran text and audio, tafsir, Hisn al-Muslim, hadith collections, prayer times, Hijri conversion and Qibla direction. Fastify and TypeScript, with validated source adapters and an in-process cache.
+Bonyan serves Quran text and recitations, tafsir, Hisn al-Muslim, hadith, prayer times, Hijri dates and Qibla bearings. The Fastify server and Cloudflare Worker share the same routes and source adapters.
 
-واجهة للقرآن والصوت والتفسير والأذكار والحديث ومواقيت الصلاة والتقويم والقبلة. تُراجع بيانات كل مصدر قبل قبولها، وتنتقل الخدمة إلى البديل عند فشل الطلب أو نقص البيانات.
+[OpenAPI contract](openapi.yaml) · [Source policy](SOURCES.md) · [JavaScript and TypeScript SDK](https://github.com/BonyanOSS/bonyan-sdk-js)
 
 ## Run
 
@@ -10,11 +10,11 @@ Requires Node.js 24 LTS and pnpm 11.28.8. TypeScript stays on 6.0 because the ES
 
 ```sh
 pnpm install --frozen-lockfile
-cp .env.example .env
+test -f .env || cp .env.example .env
 pnpm dev
 ```
 
-Copy `.env.example` only when creating a new configuration. Keep an existing `.env`.
+Open [the route catalogue](http://localhost:3000/) or request a verse with `curl http://localhost:3000/ayat/2/aya/255`.
 
 ```sh
 pnpm build
@@ -38,13 +38,13 @@ Deploy command: pnpm run deploy:cloudflare
 
 Set production variables and secrets in the Worker settings. Do not upload `.env`. Local development uses `pnpm exec wrangler dev`; deployment uses `pnpm deploy:cloudflare`.
 
-The production custom domain is `api.bonyanoss.org`. Branch builds run `npx wrangler preview` using the empty `previews` configuration. Enable Preview URLs on the existing Worker before testing a branch, then test its URL before merging. `workers_dev = false` keeps production traffic on the custom domain; `preview_urls = true` preserves access to test deployments.
+The production custom domain is `api.bonyanoss.org`. Branch builds run `pnpm exec wrangler preview` using the empty `previews` configuration. Enable Preview URLs on the existing Worker before testing a branch, then test its URL before merging. `workers_dev = false` keeps production traffic on the custom domain; `preview_urls = true` preserves access to test deployments.
 
 CI validates every documented response against OpenAPI for both HTTP adapters, starts the Worker in workerd and requests its health, readiness, routing and CORS endpoints. The Docker smoke test verifies the optional Node.js deployment separately. Worker initialization performs no asynchronous I/O and does not import Fastify.
 
 The `v2` Durable Object migration retires the unused class from the earlier Container deployment. Keep the migration history when updating an existing Worker. Roll back code by redeploying the previous native Worker revision; restoring the Container version would require the paid plan and a new class migration.
 
-Workers Free currently allows 100,000 requests per day, 10 ms CPU per invocation and 50 external subrequests. Network waiting does not count toward CPU time. Large cold Quran or hadith responses still need testing under production load. Cache values and rate-limit counters are local to each Worker isolate; they are not a global quota. Inflight I/O is confined to its request, and stale refreshes use `waitUntil`. See [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/).
+Cache entries and rate limits apply to one Worker isolate. Configure [Cloudflare rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) separately if you need limits across isolates in a location. Check [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before serving large Quran or hadith responses.
 
 ## API
 
@@ -62,9 +62,17 @@ Workers Free currently allows 100,000 requests per day, 10 ms CPU per invocation
 | Calendar       | `/hijri/today`, `/hijri/from-gregorian?date=DD-MM-YYYY`, `/hijri/to-gregorian?date=DD-MM-YYYY`      |
 | Qibla          | `/qibla?latitude=24.7136&longitude=46.6753`                                                         |
 
-Prayer queries require coordinates, or `city` and `country`. Pass an IANA `timezone`, for example `Asia/Riyadh`; default `UTC`. Default method `4` (Umm al-Qura). Supported methods: `1,2,3,4,5,9,10,11`. Local calculation uses the standard Asr shadow ratio. A city-only request needs the upstream geocoder and has no offline fallback.
+### Dates and prayer times
 
-Example response:
+Pass coordinates or both `city` and `country`. City lookups require the upstream geocoder. The default method is Umm al-Qura (`4`). Supported method IDs are `1`, `2`, `3`, `4`, `5`, `9`, `10` and `11`. Local calculations use the standard Asr shadow ratio.
+
+With no `date`, prayer times use today in the requested IANA time zone. The default is UTC, even for a city search. Both calendar endpoints that accept an omitted date use UTC. A nonexistent Umm al-Qura date returns `400`.
+
+```sh
+curl 'http://localhost:3000/prayer/times?city=Mecca&country=SA&timezone=Asia/Riyadh'
+```
+
+### Example response for `GET /surah/1`
 
 ```json
 {
@@ -94,9 +102,7 @@ Ordered chains and source policy are in [SOURCES.md](SOURCES.md). Adapters valid
 - Coordinate-based prayer has an offline calculation. Algorithms/rounding can differ by minutes; polar conditions may remain unavailable. Calculated times are not a local mosque timetable.
 - Both calendar sources use Umm al-Qura and return `calendar: "islamic-umalqura"`; this does not determine local moon sightings. Qibla has an offline bearing calculation.
 
-## Version 3 migration / الانتقال إلى الإصدار 3
-
-Public behavior changes are versioned `3.0.0`:
+## Migrating to API contract 3.0.0
 
 | Change                                                                         | Client action                                                                            |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
@@ -108,7 +114,7 @@ Public behavior changes are versioned `3.0.0`:
 | Verse, azkar search/random responses expose `apiName`                          | Accept added provenance                                                                  |
 | Hijri has a fixed calendar identifier                                          | Read `calendar`                                                                          |
 
-لا تضف قيمًا تخمينية للحقول الناقصة. حدّث تطبيقك وفق OpenAPI، خصوصًا المصاحف والأذكار والمنطقة الزمنية للصلاة. توثيق المصادر يميز بين المحتوى المحدد المسموح به وبين مشغّل الموقع؛ لا يتضمن ضمانًا لمذهب كل مشغّل أو قارئ.
+Use the fields returned by the selected source. Leave missing optional fields unset. [SOURCES.md](SOURCES.md) describes the editions and the limits of source verification.
 
 ## Checks
 
@@ -116,11 +122,11 @@ Public behavior changes are versioned `3.0.0`:
 pnpm lint:check
 pnpm build
 pnpm test:coverage
-pnpm check:upstreams --output fallback-check.json
-pnpm --package=@redocly/cli dlx redocly lint openapi.yaml --extends=spec
+pnpm cloudflare:check
+pnpm cloudflare:startup
 ```
 
-Unit/route tests disable network access. They cover invalid payloads, source transitions, identity mappings, cache races and OpenAPI response validation. The live checker separately calls each configured adapter, all nine full hadith books on both hosts and all 132 official Hisn chapters. Tafsir is sampled at Al-Fatihah verse 2 and audio at Al-Fatihah for ten reciters. It does not test every recording or tafsir verse. Any adapter failure gives exit status 1, even if another source works.
+Unit/route tests disable network access. They cover invalid payloads, source transitions, identity mappings, cache races and OpenAPI response validation. Run `pnpm check:upstreams --output fallback-check.json` separately to check each configured adapter, all nine full hadith books on both hosts and all 132 configured Hisn chapters. Tafsir is sampled at Al-Fatihah verse 2 and audio at Al-Fatihah for ten reciters. It does not test every recording or tafsir verse. Any adapter failure gives exit status 1, even if another source works.
 
 Availability is a point-in-time observation. The live audit transfers large datasets and is intended for deliberate checks, not every unit test or request.
 

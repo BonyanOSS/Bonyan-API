@@ -30,8 +30,15 @@ describe('Hijri Controller', () => {
         expect(res.statusCode).toBe(400);
     });
 
-    it('returns today or fails gracefully', async () => {
+    it('rejects day 30 of a 29-day month in Umm al-Qura', async () => {
+        const res = await app.inject('/hijri/to-gregorian?date=30-09-1446');
+        expect(res.statusCode).toBe(400);
+        expect(res.json().error.code).toBe('BAD_REQUEST');
+    });
+
+    it('returns today from the local calendar when offline', async () => {
         const res = await app.inject({ method: 'GET', url: '/hijri/today' });
-        expect([200, 503]).toContain(res.statusCode);
+        expect(res.statusCode).toBe(200);
+        expect(res.json().data).toMatchObject({ calendar: 'islamic-umalqura', apiName: 'local' });
     });
 });

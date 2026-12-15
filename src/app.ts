@@ -22,7 +22,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
         ...options,
     });
 
-    await app.register(cors, { origin: parseCorsOrigin(process.env.CORS_ORIGIN) });
+    await app.register(cors, { origin: parseCorsOrigin(process.env.CORS_ORIGIN), methods: ['GET', 'HEAD'] });
 
     await app.register(rateLimit, {
         max: Number(process.env.RATE_LIMIT_MAX) || 120,

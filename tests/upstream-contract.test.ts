@@ -66,6 +66,11 @@ describe('Upstream contracts and failover', () => {
         await expect(ayatApis[1]!()).rejects.toThrow('Incomplete');
     });
 
+    it('rejects a verse key with extra components', async () => {
+        vi.mocked(fetch).mockResolvedValue(response({ verses: [{ verse_key: '1:1:2', text_uthmani: 'نص اختبار' }] }));
+        await expect(ayatApis[2]!()).rejects.toThrow('Invalid Quran verse key');
+    });
+
     it('uses Quran.com text when earlier payloads are malformed and does not cache failed results', async () => {
         vi.mocked(fetch).mockRejectedValue(new Error('offline'));
         await expect(getAyatContent()).rejects.toThrow();
@@ -88,6 +93,14 @@ describe('Upstream contracts and failover', () => {
         expect(rows).toHaveLength(241);
         expect(rows.find((r) => r.id === 123)?.name).toBe('مشاري العفاسي');
         expect(rows.every((r) => r.moshaf.length && r.apiName === 'local')).toBe(true);
+    });
+
+    it('keeps unapproved audio servers out of the reciter catalogue', async () => {
+        const snapshot = await import('../src/modules/reciters/reciters.snapshot.json');
+        const payload = structuredClone(snapshot.default);
+        payload.reciters[0]!.moshaf[0]!.server = 'https://audio.example/';
+        vi.mocked(fetch).mockResolvedValue(response(payload));
+        expect((await runWithFallback(reciterApis))[0]?.apiName).toBe('local');
     });
 
     it('rejects optional reciter metadata containing literal placeholders', async () => {
@@ -222,6 +235,20 @@ describe('Upstream contracts and failover', () => {
         expect(result.timings.Maghrib < result.timings.Isha).toBe(true);
     });
 
+    it('uses the same Umm al-Qura date for city timings and calendar conversion', async () => {
+        const date = '04-10-2026';
+        const calendar = await buildHijriApis('gToH', date)[1]!();
+        const timings = { Fajr: '05:00', Sunrise: '06:20', Dhuhr: '12:10', Asr: '15:30', Sunset: '18:00', Maghrib: '18:00', Isha: '19:30' };
+        const meta = { latitude: 21.42, longitude: 39.82, timezone: 'Asia/Riyadh', method: { id: 4 } };
+        const data = { timings, meta, date: { gregorian: { date }, hijri: { date: '01-01-1400' } } };
+        const [city] = buildApis({ date, city: 'Mecca', country: 'SA', timezone: meta.timezone });
+        vi.mocked(fetch).mockResolvedValueOnce(response({ data }));
+        expect(await city!()).toMatchObject([{ timings, hijri: calendar.hijri.date, apiName: 'aladhan.com' }]);
+
+        vi.mocked(fetch).mockResolvedValueOnce(response({ data: { ...data, meta: { ...meta, latitude: 91 } } }));
+        await expect(city!()).rejects.toThrow('Invalid prayer coordinates');
+    });
+
     it('does not silently invent coordinates for city-only prayer requests', () => {
         expect(buildApis({ date: '04-10-2026', city: 'Mecca', country: 'SA', timezone: 'UTC' })).toHaveLength(1);
     });
@@ -256,6 +283,13 @@ describe('Upstream contracts and failover', () => {
             }),
         );
         expect(await runWithFallback(buildHijriApis('gToH', '04-10-2026'))).toEqual(local);
+    });
+
+    it('falls back when an in-range bearing points away from the Kaaba', async () => {
+        vi.mocked(fetch).mockResolvedValue(response({ data: { latitude: 24.7136, longitude: 46.6753, direction: 90 } }));
+        const result = await getQibla(24.7136, 46.6753);
+        expect(result.apiName).toBe('local');
+        expect(result.direction).toBeCloseTo(243.798, 2);
     });
 
     it('keeps exact Qibla coordinates for nearby cache keys and rejects bad upstream bearings', async () => {

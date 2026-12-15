@@ -33,6 +33,19 @@ function map(json: AlAdhanHijriResponse): HijriDate {
     };
 }
 
+export class InvalidHijriDate extends Error {}
+
+const ummAlQura = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
+    timeZone: 'UTC',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+});
+
+function hijriParts(date: Date) {
+    return Object.fromEntries(ummAlQura.formatToParts(date).map((part) => [part.type, part.value]));
+}
+
 function localDate(date: Date): HijriDate {
     const parts = (locale: string, calendar: string) =>
         Object.fromEntries(
@@ -43,11 +56,7 @@ function localDate(date: Date): HijriDate {
     const hijri = parts('en', 'islamic-umalqura');
     const arabic = parts('ar-u-nu-latn', 'islamic-umalqura');
     const gregorian = parts('en', 'gregory');
-    const numbers = Object.fromEntries(
-        new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' })
-            .formatToParts(date)
-            .map((p) => [p.type, p.value]),
-    );
+    const numbers = hijriParts(date);
     const pad = (n: number) => String(n).padStart(2, '0');
     return {
         hijri: {
@@ -70,7 +79,7 @@ function localDate(date: Date): HijriDate {
     };
 }
 
-function localGregorian(date: string): HijriDate {
+export function localGregorian(date: string): HijriDate {
     if (!validGregorianDate(date)) throw new Error('Invalid Gregorian date');
 
     const [day, month, year] = date.split('-').map(Number) as [number, number, number];
@@ -85,20 +94,22 @@ function localHijri(date: string): HijriDate {
 
     while (low <= high) {
         const mid = Math.floor((low + high) / 2);
-        const result = localDate(new Date(mid * 86400000));
-        const [d, m, y] = result.hijri.date.split('-').map(Number) as [number, number, number];
-        const current = y * 10000 + m * 100 + d;
+        const candidate = new Date(mid * 86400000);
+        const parts = hijriParts(candidate);
+        const current = Number(parts.year) * 10000 + Number(parts.month) * 100 + Number(parts.day);
 
-        if (current === target) return result;
+        if (current === target) return localDate(candidate);
 
         if (current < target) low = mid + 1;
         else high = mid - 1;
     }
 
-    throw new Error('Hijri date does not exist in Umm al-Qura calendar');
+    throw new InvalidHijriDate('Hijri date does not exist in Umm al-Qura calendar');
 }
 
 export function buildHijriApis(path: 'gToH' | 'hToG', date: string): (() => Promise<HijriDate>)[] {
+    const canonical = path === 'gToH' ? localGregorian(date) : localHijri(date);
+
     return [
         async () => {
             const result = map(await fetchJson<AlAdhanHijriResponse>('https://api.aladhan.com/v1/' + path + '/' + date + '?calendarMethod=UAQ'));
@@ -106,15 +117,13 @@ export function buildHijriApis(path: 'gToH' | 'hToG', date: string): (() => Prom
             if (!validGregorianDate(result.gregorian.date) || (path === 'gToH' ? result.gregorian.date : result.hijri.date) !== date)
                 throw new Error('Wrong calendar conversion date');
 
-            const canonical = path === 'gToH' ? localGregorian(date) : localHijri(date);
-
             if (result.calendar !== 'UAQ' || result.hijri.date !== canonical.hijri.date || result.gregorian.date !== canonical.gregorian.date) {
                 throw new Error('Unexpected Umm al-Qura conversion');
             }
 
             return { ...canonical, apiName: 'aladhan.com' };
         },
-        async () => (path === 'gToH' ? localGregorian(date) : localHijri(date)),
+        async () => canonical,
     ];
 }
 
